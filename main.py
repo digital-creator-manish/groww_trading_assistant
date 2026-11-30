@@ -207,6 +207,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Optional Playwright browser channel (e.g. 'chrome' to use system Chrome).",
     )
+    parser.add_argument(
+        "--max-cycles",
+        type=int,
+        default=None,
+        help="Optional max monitoring cycles before exiting (useful for bounded dry runs).",
+    )
     return parser.parse_args(argv)
 
 
@@ -220,10 +226,12 @@ def run_monitoring_loop(
     poll_interval: float,
     ignore_market_hours: bool,
     max_budget: float = DEFAULT_MAX_BUDGET_INR,
+    max_cycles: int | None = None,
 ) -> None:
     """Poll watchlist symbols during market hours and execute qualifying signals."""
     price_history: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=20))
     outlier_streak: dict[str, list[float]] = defaultdict(list)
+    cycles_completed = 0
 
     logger.info(
         "Starting monitoring loop | symbols=%s | dry_run=%s | daily_trades=%d/%d",
@@ -370,6 +378,11 @@ def run_monitoring_loop(
                     logger.warning("%s", exc)
                     break
 
+        cycles_completed += 1
+        if max_cycles is not None and cycles_completed >= max_cycles:
+            logger.info("Reached max_cycles=%d. Exiting monitoring loop.", max_cycles)
+            break
+
         time.sleep(poll_interval)
 
 
@@ -440,6 +453,7 @@ def main(argv: list[str] | None = None) -> int:
                 poll_interval=args.poll_interval,
                 ignore_market_hours=args.ignore_market_hours,
                 max_budget=args.budget,
+                max_cycles=args.max_cycles,
             )
         except KeyboardInterrupt:
             logger.info("Interrupted by user. Shutting down cleanly.")

@@ -72,6 +72,21 @@ class GrowwLocators:
         )
 
     @staticmethod
+    def recent_search_item(page: Page, symbol: str) -> Locator:
+        """Matching item shown inside the open search dialog's recent searches."""
+        exact_pattern: Pattern[str] = re.compile(rf"^{re.escape(symbol)}$", re.IGNORECASE)
+        word_pattern: Pattern[str] = re.compile(rf"\b{re.escape(symbol)}\b", re.IGNORECASE)
+        dialog = page.get_by_role("dialog").first
+        return (
+            page.get_by_role("option", name=exact_pattern)
+            .or_(dialog.get_by_role("link", name=exact_pattern))
+            .or_(dialog.get_by_text(exact_pattern))
+            .or_(page.get_by_role("option", name=word_pattern))
+            .or_(dialog.get_by_role("link", name=word_pattern))
+            .first
+        )
+
+    @staticmethod
     def search_result_item(page: Page, symbol: str) -> Locator:
         """Best-matching search result option/link for a symbol (exact match preferred)."""
         exact_pattern: Pattern[str] = re.compile(rf"^{re.escape(symbol)}$", re.IGNORECASE)

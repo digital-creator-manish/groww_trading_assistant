@@ -113,13 +113,18 @@ class OrderExecutor:
             if not search_box.is_visible(timeout=1_000):
                 self._human_click(GrowwLocators.search_trigger(self.page))
 
-            step = "search_input"
-            self._human_type(search_box, symbol)
-
-            step = "search_result_item"
             previous_url = self.page.url
-            result_item = GrowwLocators.search_result_item(self.page, symbol)
-            self._human_click(result_item)
+            recent_item = GrowwLocators.recent_search_item(self.page, symbol)
+            if recent_item.is_visible(timeout=900):
+                step = "recent_search_item"
+                self._human_click(recent_item)
+            else:
+                step = "search_input"
+                self._human_type(search_box, symbol)
+
+                step = "search_result_item"
+                result_item = GrowwLocators.search_result_item(self.page, symbol)
+                self._human_click(result_item)
 
             # Wait for route change and symbol confirmation so we don't read a stale price
             if self.page.url == previous_url:
