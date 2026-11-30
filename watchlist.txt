@@ -1,0 +1,13 @@
+# Default NSE Watchlist tuned for an INR 2,500 starter budget
+# (one symbol per line or comma-separated; # starts a comment)
+ITC
+SBIN
+HDFCBANK
+WIPRO
+RELIANCE
+
+# Optional stocks (uncomment if within your budget)
+# ICICIBANK
+# INFY
+# AXISBANK
+# TCS

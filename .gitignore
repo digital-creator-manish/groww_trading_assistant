@@ -1,0 +1,13 @@
+# Python & virtual environment
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Sensitive browser session (Groww cookies, 2FA/PIN state)
+browser_profile/
+
+# Runtime logs, screenshots, and state files
+logs/
+trade_state.json
+positions_state.json
