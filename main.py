@@ -234,7 +234,7 @@ def run_monitoring_loop(
     max_cycles: int | None = None,
 ) -> None:
     """Poll watchlist symbols during market hours and execute qualifying signals."""
-    price_history: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=20))
+    price_history: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=60))
     outlier_streak: dict[str, list[float]] = defaultdict(list)
     cycles_completed = 0
 
@@ -411,6 +411,7 @@ def build_strategy_config(args: argparse.Namespace) -> StrategyConfig:
         return StrategyConfig(
             product="Intraday",
             hold_days=0,
+            min_history_points=10,
             take_profit_pct=args.take_profit_pct if args.take_profit_pct is not None else 0.015,
             stop_loss_pct=args.stop_loss_pct if args.stop_loss_pct is not None else 0.01,
             trailing_activation_pct=0.008,
@@ -419,6 +420,7 @@ def build_strategy_config(args: argparse.Namespace) -> StrategyConfig:
     return StrategyConfig(
         product="Delivery",
         hold_days=args.hold_days,
+        min_history_points=5,
         take_profit_pct=args.take_profit_pct if args.take_profit_pct is not None else 0.06,
         stop_loss_pct=args.stop_loss_pct if args.stop_loss_pct is not None else 0.03,
     )

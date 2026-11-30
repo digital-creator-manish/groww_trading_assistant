@@ -52,7 +52,7 @@ class TradeSignal:
 
 @dataclass(frozen=True)
 class StrategyConfig:
-    """Parameters governing pullback entry, R:R exits, trailing stops, and hold window."""
+    """Parameters governing pullback entry, trend/bounce filters, R:R exits, and hold window."""
 
     default_quantity: int = 1
     order_type: OrderType = OrderType.MARKET
@@ -63,7 +63,9 @@ class StrategyConfig:
     take_profit_pct: float = 0.06  # 6.0% target (2:1 reward-to-risk)
     trailing_activation_pct: float = 0.02  # Activate trailing stop once +2.0% in profit
     trailing_stop_pct: float = 0.02  # Trail 2.0% below peak price
-    min_history_points: int = 3
+    min_history_points: int = 5  # Longer baseline avoids reacting to 3-minute noise
+    require_bounce: bool = True  # Wait until price stops falling (last >= prev)
+    max_downtrend_pct: float = 0.015  # Skip entry if recent half-window fell >1.5% vs earlier half
     max_single_tick_jump_pct: float = 0.20  # Reject >20% outlier quote spikes (circuit/DOM glitch)
 
 
@@ -255,6 +257,41 @@ class WatchlistStrategy:
 
         deviation = (quote.last_price - baseline) / baseline
         if deviation <= -self.config.buy_dip_pct:
+            # Anti-falling-knife check 1: wait until the quote stops making fresh lows
+            if self.config.require_bounce and quote.last_price < history[-1]:
+                return TradeSignal(
+                    action=SignalAction.HOLD,
+                    symbol=quote.symbol,
+                    quantity=0,
+                    order_type=self.config.order_type,
+                    product=self.config.product,
+                    stop_loss=None,
+                    reason=(
+                        f"Waiting for bounce (₹{quote.last_price:.2f} still below "
+                        f"prev ₹{history[-1]:.2f})"
+                    ),
+                )
+
+            # Anti-falling-knife check 2: skip dips in a broader session downtrend
+            if len(history) >= 4:
+                mid = len(history) // 2
+                older_mean = mean(history[:mid])
+                recent_mean = mean(history[mid:])
+                if older_mean > 0:
+                    trend_change = (recent_mean - older_mean) / older_mean
+                    if trend_change < -self.config.max_downtrend_pct:
+                        return TradeSignal(
+                            action=SignalAction.HOLD,
+                            symbol=quote.symbol,
+                            quantity=0,
+                            order_type=self.config.order_type,
+                            product=self.config.product,
+                            stop_loss=None,
+                            reason=(
+                                f"Skipping dip: broader downtrend ({trend_change:+.2%})"
+                            ),
+                        )
+
             stop_loss = round(quote.last_price * (1.0 - self.config.stop_loss_pct), 2)
             limit_price = (
                 round(quote.last_price, 2)

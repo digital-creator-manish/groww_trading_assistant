@@ -198,12 +198,12 @@ class TestWatchlistStrategy(unittest.TestCase):
         )
         self.assertEqual(outlier_hold.action, SignalAction.HOLD)
 
-        # Pullback on Day 1 -> BUY with 3% SL
+        # Pullback + bounce on Day 1 -> BUY with 3% SL
         buy_sig = strategy.evaluate(
             WatchlistQuote(
                 symbol="RELIANCE",
                 last_price=995.0,
-                recent_prices=(1000.0, 1000.0, 1000.0),
+                recent_prices=(1000.0, 1000.0, 994.0),
             )
         )
         self.assertEqual(buy_sig.action, SignalAction.BUY)
@@ -253,14 +253,16 @@ class TestWatchlistStrategy(unittest.TestCase):
         intraday_args = parse_args(["--intraday"])
         cfg = build_strategy_config(intraday_args)
         self.assertEqual(cfg.product, "Intraday")
+        self.assertEqual(cfg.min_history_points, 10)
         self.assertEqual(cfg.take_profit_pct, 0.015)
         self.assertEqual(cfg.stop_loss_pct, 0.01)
 
         strategy = WatchlistStrategy(cfg)
+        baseline_10 = (310.0, 310.0, 310.0, 310.0, 310.0, 310.0, 310.0, 310.0, 309.0, 307.5)
 
-        # Before 14:45 IST -> BUY on pullback
+        # Before 14:45 IST -> BUY on dip + bounce
         buy_sig = strategy.evaluate(
-            WatchlistQuote(symbol="ITC", last_price=308.0, recent_prices=(310.0, 310.0, 310.0)),
+            WatchlistQuote(symbol="ITC", last_price=308.0, recent_prices=baseline_10),
             current_date="2026-12-01",
             current_time_ist=dt_time(10, 30),
         )
@@ -268,9 +270,28 @@ class TestWatchlistStrategy(unittest.TestCase):
         self.assertEqual(buy_sig.product, "Intraday")
         self.assertEqual(buy_sig.quantity, 1)
 
+        # Falling knife (still making lower ticks) -> HOLD
+        falling_knife = strategy.evaluate(
+            WatchlistQuote(symbol="ITC", last_price=307.0, recent_prices=baseline_10),
+            current_date="2026-12-01",
+            current_time_ist=dt_time(10, 30),
+        )
+        self.assertEqual(falling_knife.action, SignalAction.HOLD)
+        self.assertIn("bounce", falling_knife.reason.lower())
+
+        # Broader downtrend (>1.5% drop across window) -> HOLD even on bounce
+        downtrend_history = (320.0, 320.0, 319.0, 318.0, 317.0, 312.0, 311.0, 310.0, 309.0, 308.0)
+        downtrend_hold = strategy.evaluate(
+            WatchlistQuote(symbol="ITC", last_price=308.5, recent_prices=downtrend_history),
+            current_date="2026-12-01",
+            current_time_ist=dt_time(10, 30),
+        )
+        self.assertEqual(downtrend_hold.action, SignalAction.HOLD)
+        self.assertIn("downtrend", downtrend_hold.reason.lower())
+
         # At 14:46 IST when flat -> HOLD (past intraday entry cutoff)
         cutoff_hold = strategy.evaluate(
-            WatchlistQuote(symbol="ITC", last_price=308.0, recent_prices=(310.0, 310.0, 310.0)),
+            WatchlistQuote(symbol="ITC", last_price=308.0, recent_prices=baseline_10),
             current_date="2026-12-01",
             current_time_ist=dt_time(14, 46),
         )

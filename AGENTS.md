@@ -9,7 +9,7 @@ Modular Playwright (`sync_api`) trading assistant for Groww Web (`https://groww.
 ### Module Map
 - `main.py` — CLI entrypoint, session check (`ensure_authenticated_session`), IST market hours (`09:15–15:30` Mon–Fri), budget check, and monitoring loop.
 - `state.py` — Atomic JSON persistence (`trade_state.json` for daily caps: max `3` orders/day and max `1` `BUY` share/day; `positions_state.json` for open swing positions & budget tracking).
-- `strategy.py` — Decoupled `WatchlistStrategy` supporting Delivery swing (`+6%` TP, `-3%` SL, `5`-day max hold) and dedicated `--intraday` mode (`+1.5%` TP, `-1%` SL, `14:45 IST` entry cutoff, `15:10 IST` square-off); ignores `>20%` outlier spikes.
+- `strategy.py` — Decoupled `WatchlistStrategy` supporting Delivery swing (`+6%` TP, `-3%` SL, `5`-day max hold, `5`-sample baseline) and dedicated `--intraday` mode (`+1.5%` TP, `-1%` SL, `10`-sample baseline, `14:45 IST` entry cutoff, `15:10 IST` square-off); requires bounce + non-downtrend confirmation and ignores `>20%` outlier spikes.
 - `selectors.py` — Isolated semantic Playwright locators (`GrowwLocators`).
 - `executor.py` — Human-paced Playwright interactions (`OrderExecutor`), recent-search shortcut, `Price Market` / `Price Limit` handling, order confirmation checks, and `./logs/screenshots/` capture.
 - `audit_log.py` — Configures `./logs/trading_assistant.log`, appends JSONL events to `./logs/findings.jsonl`, and writes `./logs/quotes.json`.
