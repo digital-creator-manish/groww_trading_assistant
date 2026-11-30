@@ -34,25 +34,36 @@ start_dashboard() {
 echo "=============================================="
 echo "  Groww Trading Assistant Launcher (₹2,500)"
 echo "=============================================="
-echo "1) Dry Run + Dashboard (Safe test, no real orders)"
-echo "2) Dry Run After-Hours + Dashboard (--ignore-market-hours)"
-echo "3) Live Trading + Dashboard (09:15-15:30 IST, real orders)"
-echo "4) Open Dashboard Only (http://127.0.0.1:8501)"
-echo "5) Exit"
+echo "1) Intraday Dry Run + Dashboard (Safe test, --intraday)"
+echo "2) Intraday LIVE Trading + Dashboard (09:15-15:30 IST, --intraday)"
+echo "3) Swing (Delivery) Dry Run + Dashboard"
+echo "4) Swing (Delivery) LIVE Trading + Dashboard"
+echo "5) After-Hours Dry Run + Dashboard (--ignore-market-hours)"
+echo "6) Open Dashboard Only (http://127.0.0.1:8501)"
+echo "7) Exit"
 echo ""
-read -rp "Choose an option [1-5]: " choice
+read -rp "Choose an option [1-7]: " choice
 
 case "$choice" in
   1)
     start_dashboard
-    python main.py --dry-run --budget 2500
+    python main.py --dry-run --intraday --budget 2500
     ;;
   2)
-    start_dashboard
-    python main.py --dry-run --ignore-market-hours --budget 2500
+    read -rp "Start LIVE INTRADAY trading (budget ₹2500, auto square-off 15:10 IST)? [yes/N]: " confirm
+    if [[ "$confirm" == "yes" ]]; then
+      start_dashboard
+      python main.py --intraday --budget 2500
+    else
+      echo "Cancelled."
+    fi
     ;;
   3)
-    read -rp "Are you sure you want to start LIVE trading (budget ₹2500)? [yes/N]: " confirm
+    start_dashboard
+    python main.py --dry-run --budget 2500
+    ;;
+  4)
+    read -rp "Start LIVE SWING trading (budget ₹2500)? [yes/N]: " confirm
     if [[ "$confirm" == "yes" ]]; then
       start_dashboard
       python main.py --budget 2500
@@ -60,11 +71,15 @@ case "$choice" in
       echo "Cancelled."
     fi
     ;;
-  4)
+  5)
+    start_dashboard
+    python main.py --dry-run --intraday --ignore-market-hours --budget 2500
+    ;;
+  6)
     echo "Dashboard running at http://127.0.0.1:8501 (Press Ctrl+C to stop)"
     python dashboard.py --port 8501
     ;;
-  5)
+  7)
     echo "Bye!"
     ;;
   *)

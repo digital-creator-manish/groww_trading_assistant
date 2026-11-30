@@ -36,6 +36,7 @@ from audit_log import record_finding, record_latest_quote, setup_logging  # noqa
 from dashboard import build_dashboard_snapshot  # noqa: E402
 from executor import OrderExecutor  # noqa: E402
 from main import (  # noqa: E402
+    build_strategy_config,
     is_within_market_hours,
     load_watchlist_symbols,
     parse_args,
@@ -246,6 +247,56 @@ class TestWatchlistStrategy(unittest.TestCase):
         self.assertEqual(time_sell.action, SignalAction.SELL)
         self.assertIn("Swing hold target", time_sell.reason)
 
+    def test_intraday_mode_defaults_cutoff_and_square_off(self) -> None:
+        from datetime import time as dt_time
+
+        intraday_args = parse_args(["--intraday"])
+        cfg = build_strategy_config(intraday_args)
+        self.assertEqual(cfg.product, "Intraday")
+        self.assertEqual(cfg.take_profit_pct, 0.015)
+        self.assertEqual(cfg.stop_loss_pct, 0.01)
+
+        strategy = WatchlistStrategy(cfg)
+
+        # Before 14:45 IST -> BUY on pullback
+        buy_sig = strategy.evaluate(
+            WatchlistQuote(symbol="ITC", last_price=308.0, recent_prices=(310.0, 310.0, 310.0)),
+            current_date="2026-12-01",
+            current_time_ist=dt_time(10, 30),
+        )
+        self.assertEqual(buy_sig.action, SignalAction.BUY)
+        self.assertEqual(buy_sig.product, "Intraday")
+        self.assertEqual(buy_sig.quantity, 1)
+
+        # At 14:46 IST when flat -> HOLD (past intraday entry cutoff)
+        cutoff_hold = strategy.evaluate(
+            WatchlistQuote(symbol="ITC", last_price=308.0, recent_prices=(310.0, 310.0, 310.0)),
+            current_date="2026-12-01",
+            current_time_ist=dt_time(14, 46),
+        )
+        self.assertEqual(cutoff_hold.action, SignalAction.HOLD)
+        self.assertIn("cutoff", cutoff_hold.reason.lower())
+
+        # Holding Intraday position at 15:10 IST -> forced square-off SELL
+        pos = OpenPosition(
+            symbol="ITC",
+            entry_date="2026-12-01",
+            entry_price=308.0,
+            quantity=1,
+            stop_loss=304.92,
+            highest_price=309.0,
+            product="Intraday",
+        )
+        sq_off = strategy.evaluate(
+            WatchlistQuote(symbol="ITC", last_price=309.0, recent_prices=(308.5, 309.0, 309.0)),
+            open_position=pos,
+            current_date="2026-12-01",
+            current_time_ist=dt_time(15, 10),
+        )
+        self.assertEqual(sq_off.action, SignalAction.SELL)
+        self.assertEqual(sq_off.product, "Intraday")
+        self.assertIn("square-off", sq_off.reason.lower())
+
 
 class TestMarketHoursAndExecutor(unittest.TestCase):
     def test_market_hours_ist(self) -> None:
@@ -443,6 +494,41 @@ class TestMarketHoursAndExecutor(unittest.TestCase):
                     )
 
             # Should not attempt a BUY on stale/outlier ticks
+            executor.execute_signal.assert_not_called()
+
+    def test_intraday_run_ignores_delivery_swing_positions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_store = TradeStateStore(Path(tmpdir) / "trade_state.json", daily_cap=3)
+            pos_store = PositionStore(Path(tmpdir) / "positions_state.json")
+            # Existing Delivery swing holding should NOT be fetched/squared-off in --intraday mode
+            pos_store.open_position(
+                OpenPosition(
+                    symbol="ITC",
+                    entry_date="2026-11-30",
+                    entry_price=310.0,
+                    quantity=1,
+                    stop_loss=300.7,
+                    product="Delivery",
+                )
+            )
+            executor = MagicMock()
+            executor.dry_run = True
+            strategy = WatchlistStrategy(StrategyConfig(product="Intraday"))
+
+            with unittest.mock.patch("main.time.sleep", side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    run_monitoring_loop(
+                        page=MagicMock(),
+                        symbols=["ITC"],
+                        state_store=state_store,
+                        position_store=pos_store,
+                        strategy=strategy,
+                        executor=executor,
+                        poll_interval=0.01,
+                        ignore_market_hours=True,
+                    )
+
+            executor.fetch_symbol_price.assert_not_called()
             executor.execute_signal.assert_not_called()
 
 

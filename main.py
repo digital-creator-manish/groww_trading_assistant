@@ -162,14 +162,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--take-profit-pct",
         type=float,
-        default=0.06,
-        help="Take-profit fraction for early exit (default: 0.06 for +6%%).",
+        default=None,
+        help="Take-profit fraction (default: 0.015 for --intraday, 0.06 for swing).",
     )
     parser.add_argument(
         "--stop-loss-pct",
         type=float,
-        default=0.03,
-        help="Initial protective stop-loss fraction (default: 0.03 for -3%%).",
+        default=None,
+        help="Initial stop-loss fraction (default: 0.01 for --intraday, 0.03 for swing).",
+    )
+    parser.add_argument(
+        "--intraday",
+        action="store_true",
+        help="Dedicate this run to Intraday (MIS) trades: +1.5%% TP, -1%% SL, 14:45 cutoff, 15:10 square-off.",
     )
     parser.add_argument(
         "--budget",
@@ -234,7 +239,8 @@ def run_monitoring_loop(
     cycles_completed = 0
 
     logger.info(
-        "Starting monitoring loop | symbols=%s | dry_run=%s | daily_trades=%d/%d",
+        "Starting monitoring loop | mode=%s | symbols=%s | dry_run=%s | daily_trades=%d/%d",
+        strategy.config.product,
         symbols,
         executor.dry_run,
         state_store.get_trade_count(),
@@ -263,6 +269,18 @@ def run_monitoring_loop(
                 break
 
             open_position = position_store.get_position(symbol)
+            if (
+                open_position is not None
+                and open_position.product.lower() != strategy.config.product.lower()
+            ):
+                logger.debug(
+                    "Skipping %s (held as %s, current run mode is %s).",
+                    symbol,
+                    open_position.product,
+                    strategy.config.product,
+                )
+                continue
+
             if open_position is None and not state_store.can_place_daily_buy():
                 logger.debug(
                     "Skipping flat symbol %s (daily 1-share BUY cap already reached).",
@@ -290,6 +308,7 @@ def run_monitoring_loop(
                 quote,
                 open_position=open_position,
                 current_date=state_store.current_ist_date(),
+                current_time_ist=datetime.now(IST).time().replace(tzinfo=None),
             )
 
             is_outlier = "outlier quote" in signal.reason.lower()
@@ -386,6 +405,25 @@ def run_monitoring_loop(
         time.sleep(poll_interval)
 
 
+def build_strategy_config(args: argparse.Namespace) -> StrategyConfig:
+    """Resolve StrategyConfig defaults for dedicated --intraday vs Delivery swing runs."""
+    if getattr(args, "intraday", False):
+        return StrategyConfig(
+            product="Intraday",
+            hold_days=0,
+            take_profit_pct=args.take_profit_pct if args.take_profit_pct is not None else 0.015,
+            stop_loss_pct=args.stop_loss_pct if args.stop_loss_pct is not None else 0.01,
+            trailing_activation_pct=0.008,
+            trailing_stop_pct=0.005,
+        )
+    return StrategyConfig(
+        product="Delivery",
+        hold_days=args.hold_days,
+        take_profit_pct=args.take_profit_pct if args.take_profit_pct is not None else 0.06,
+        stop_loss_pct=args.stop_loss_pct if args.stop_loss_pct is not None else 0.03,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     setup_logging("logs")
     args = parse_args(argv)
@@ -416,13 +454,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     position_store = PositionStore(positions_file=args.positions_file)
-    strategy = WatchlistStrategy(
-        StrategyConfig(
-            hold_days=args.hold_days,
-            take_profit_pct=args.take_profit_pct,
-            stop_loss_pct=args.stop_loss_pct,
-        )
-    )
+    strategy = WatchlistStrategy(build_strategy_config(args))
 
     with sync_playwright() as p:
         launch_kwargs: dict[str, object] = {

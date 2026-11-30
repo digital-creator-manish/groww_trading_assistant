@@ -35,10 +35,17 @@ python main.py --dry-run --watchlist RELIANCE,TCS,INFY,HDFCBANK,SBIN
 python main.py --dry-run --watchlist-file watchlist.txt
 ```
 
-Live execution during market hours (09:15–15:30 IST):
+Dedicated **Intraday** mode (`+1.5%` TP, `-1%` SL, no new buys after `14:45 IST`, auto square-off at `15:10 IST`):
 
 ```bash
-python main.py --watchlist RELIANCE,TCS,INFY --poll-interval 30
+python main.py --dry-run --intraday
+python main.py --intraday
+```
+
+Live **Swing (Delivery)** execution during market hours (09:15–15:30 IST):
+
+```bash
+python main.py
 ```
 
 Launch the local monitoring dashboard (in a second terminal):

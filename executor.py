@@ -359,6 +359,7 @@ class OrderExecutor:
                         entry_price=signal.entry_price or 0.0,
                         quantity=signal.quantity,
                         stop_loss=signal.stop_loss,
+                        product=signal.product,
                     )
                 )
             elif signal.action == SignalAction.SELL:

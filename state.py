@@ -166,7 +166,7 @@ class TradeStateStore:
 
 @dataclass(frozen=True)
 class OpenPosition:
-    """Persisted swing-trade position held across days."""
+    """Persisted swing or intraday position."""
 
     symbol: str
     entry_date: str  # YYYY-MM-DD (IST)
@@ -174,6 +174,7 @@ class OpenPosition:
     quantity: int
     stop_loss: float | None = None
     highest_price: float | None = None
+    product: str = "Delivery"
 
 
 class PositionStore:
@@ -249,6 +250,7 @@ class PositionStore:
                 quantity=position.quantity,
                 stop_loss=position.stop_loss,
                 highest_price=position.entry_price,
+                product=position.product,
             )
         data[position.symbol.upper()] = asdict(position)
         self._write_all_atomic(data)
@@ -270,6 +272,7 @@ class PositionStore:
                 quantity=pos.quantity,
                 stop_loss=pos.stop_loss,
                 highest_price=round(price, 2),
+                product=pos.product,
             )
             data[key] = asdict(updated)
             self._write_all_atomic(data)
